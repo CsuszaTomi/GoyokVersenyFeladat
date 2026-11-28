@@ -28,15 +28,33 @@
                 </Setter.Value>
             </Setter>
         </Style>
+        <!-- A bányászati (új) műveletek gombjai más színt kapnak, hogy elkülönüljenek a mozgástól. -->
+        <Style x:Key="MiningButton" TargetType="Button" BasedOn="{StaticResource BlockButton}">
+            <Setter Property="Background" Value="#8A5A2B"/>
+        </Style>
     </UserControl.Resources>
     <Grid>
-        <Border x:Name="Bar" Height="46" VerticalAlignment="Bottom" Background="#23272F"
+        <Border x:Name="Bar" Height="104" VerticalAlignment="Bottom" Background="#23272F"
                 BorderBrush="#2F3542" BorderThickness="0,1,0,0">
-            <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0">
-                <Button Content="turn_by" Click="Turn_Click" Style="{StaticResource BlockButton}"/>
-                <Button Content="step_forward" Click="Step_Click" Style="{StaticResource BlockButton}"/>
-                <Button Content="mine_here" Click="Mine_Click" Style="{StaticResource BlockButton}"/>
-                <TextBlock x:Name="Status" Margin="15,0" Foreground="#9AA4BA" VerticalAlignment="Center"/>
+            <StackPanel VerticalAlignment="Center" Margin="8,0">
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                    <Button Content="turn_by" Click="Turn_Click" Style="{StaticResource BlockButton}"
+                            ToolTip="Egy negyedfordulat balra"/>
+                    <Button Content="step_forward" Click="Step_Click" Style="{StaticResource BlockButton}"
+                            ToolTip="Egy mező előre"/>
+                    <Button Content="mine_here" Click="Mine_Click" Style="{StaticResource BlockButton}"
+                            ToolTip="A robot mezőjén lévő arany kibányászása"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" Margin="0,0,0,5">
+                    <Button Content="drill_here" Click="Drill_Click" Style="{StaticResource MiningButton}"
+                            ToolTip="A robot előtti átfúrható kőzet kifúrása, a robot a kifúrt mezőre lép"/>
+                    <Button Content="support_here" Click="Support_Click" Style="{StaticResource MiningButton}"
+                            ToolTip="Támaszték a robot mezőjére"/>
+                    <Button Content="recharge_here" Click="Recharge_Click" Style="{StaticResource MiningButton}"
+                            ToolTip="Töltés (csak a kiinduló mezőn, a töltőállomáson)"/>
+                </StackPanel>
+                <TextBlock x:Name="Status" Margin="5,0,0,0" FontSize="12" Foreground="#9AA4BA"
+                           TextTrimming="CharacterEllipsis"/>
             </StackPanel>
         </Border>
     </Grid>
