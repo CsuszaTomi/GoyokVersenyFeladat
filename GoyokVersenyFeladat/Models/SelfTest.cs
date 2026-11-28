@@ -122,7 +122,7 @@ namespace GoyokVersenyFeladat.Minescript
         {
             int nr = r + DR[d], nc = c + DC[d];
             bool inside = nr >= 0 && nc >= 0 && nr < grid.Length && nc < grid[nr].Length;
-            if (!inside || grid[nr][nc] == '#') throw new MineScriptException("E_UNDRILLABLE");
+            if (!inside || grid[nr][nc] == '#') throw new MineScriptException("E_NOT_DRILLABLE");
             if (grid[nr][nc] != '%') throw new MineScriptException("E_NOTHING_TO_DRILL");
             Spend(DrillCost);
             grid[nr][nc] = '.';
@@ -138,7 +138,7 @@ namespace GoyokVersenyFeladat.Minescript
 
         public void Recharge()
         {
-            if (r != startR || c != startC) throw new MineScriptException("E_NOT_CHARGER");
+            if (r != startR || c != startC) throw new MineScriptException("E_NOT_AT_STATION");
             energy = Capacity;
         }
 
