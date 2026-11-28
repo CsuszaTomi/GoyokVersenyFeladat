@@ -3,9 +3,11 @@ using GoyokVersenyFeladat.Models;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
 using System.Windows.Threading;
@@ -34,6 +36,7 @@ namespace GoyokVersenyFeladat
         private FileLogger _logger;
         private DispatcherTimer _timer;
         private string _logPath = "output.txt";
+        private string _inputPath;
         private string[] _sessionLines = Array.Empty<string>(); // a futó program sorai (a kiemeléshez)
         private bool _sessionActive;                            // fut vagy nyomkövetés alatt áll egy program
         private bool _mapLoaded;
@@ -46,22 +49,28 @@ namespace GoyokVersenyFeladat
             Closing += (_, _) => _exiting = true; // a főablakkal együtt zár be
 
             _logPath = LaunchOptions.OutputPath ?? "output.txt";
-            _logger = new FileLogger(_logPath);
-            _interpreter = new Interpreter(new VariableManager(), Robot, _logger, PrintToConsole);
+            CreateInterpreter();
 
             _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(IntervalMs()) };
             _timer.Tick += (_, _) => StepAndUpdate();
 
             Robot.ManualControl += OnManualControl;
 
-            LoadInput();
+            LoadInput(LaunchOptions.InputPath);
             UpdateButtons();
+            UpdateEnergy();
         }
 
-        /// <summary>Az indításkor megadott input fájl: térkép a szimulátorba, program a szerkesztőbe.</summary>
-        private void LoadInput()
+        /// <summary>A naplózó és az értelmező (újra)létrehozása; a napló helyének módosítása után is ezt hívjuk.</summary>
+        private void CreateInterpreter()
         {
-            string path = LaunchOptions.InputPath;
+            _logger = new FileLogger(_logPath);
+            _interpreter = new Interpreter(new VariableManager(), Robot, _logger, PrintToConsole);
+        }
+
+        /// <summary>Input fájl betöltése: térkép a szimulátorba, program a szerkesztőbe.</summary>
+        private void LoadInput(string path)
+        {
             if (string.IsNullOrEmpty(path))
             {
                 SetStatus("Nincs bemeneti fájl megadva", true);
@@ -72,8 +81,11 @@ namespace GoyokVersenyFeladat
                 var (map, script) = new InputReader().ReadInput(path);
                 Robot.LoadMap(map.Rows);
                 _mapLoaded = true;
-                LoadProgramIntoEditor(script);
-                SetStatus("Betöltve: " + Path.GetFileName(path), false);
+                _inputPath = path;
+                UpdateEnergy();
+                bool asBlocks = LoadProgramIntoEditor(script);
+                SetStatus("Betöltve: " + Path.GetFileName(path)
+                    + (asBlocks ? "" : " (blokkokká nem alakítható, csak szövegként jelenik meg)"), false);
             }
             catch (Exception ex)
             {
@@ -83,14 +95,18 @@ namespace GoyokVersenyFeladat
         }
 
         /// <summary>
-        /// A betöltött programot megmutatja a szöveges nézetben, és ezt futtatja a Futtatás/Debug.
-        /// TODO (blokkszerkesztő): ide kell a szöveg -> blokkfa átalakítás is, hogy a blokk nézet is kitöltődjön
-        /// (_roots feltöltése, majd Render()). Az első blokkszerkesztés után a szöveget már a blokkok generálják.
+        /// A betöltött programot megmutatja a szöveges és a blokk nézetben, és a szöveget futtatja a Futtatás/Debug.
+        /// Visszatérési érték: true, ha a program blokkokként is megjeleníthető. Az első blokkszerkesztés után a szöveget már a blokkok generálják.
         /// </summary>
-        private void LoadProgramIntoEditor(string[] script)
+        private bool LoadProgramIntoEditor(string[] script)
         {
             _roots.Clear();
+            bool ok = TryParseBlocks(script, out var roots);
+            if (ok) _roots.AddRange(roots);
+            Render(); // blokkok kirajzolása (ha nem képezhető le, a blokkvászon üres marad)
+            // a betöltött szöveg változatlan marad (sorszámok, napló), amíg valaki blokkot nem szerkeszt
             CodeTextBlock.Text = string.Join("\n", script);
+            return ok;
         }
 
         // ---------- szimulátor ablak ----------
@@ -141,6 +157,88 @@ namespace GoyokVersenyFeladat
         }
 
         private void Robot_Click(object sender, RoutedEventArgs e) => ShowRobotWindow();
+
+        // ---------- beállítások, fájlok kiválasztása, energia ----------
+
+        private void BrowseInput_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sessionActive) return;
+            var dlg = new Microsoft.Win32.OpenFileDialog
+            {
+                Title = "MineScript bemeneti fájl",
+                Filter = "Szövegfájl (*.txt)|*.txt|Minden fájl (*.*)|*.*"
+            };
+            if (!string.IsNullOrEmpty(_inputPath) && File.Exists(_inputPath))
+                dlg.InitialDirectory = Path.GetDirectoryName(Path.GetFullPath(_inputPath));
+            if (dlg.ShowDialog(this) == true) LoadInput(dlg.FileName);
+        }
+
+        private void BrowseLog_Click(object sender, RoutedEventArgs e)
+        {
+            if (_sessionActive) return;
+            var dlg = new Microsoft.Win32.SaveFileDialog
+            {
+                Title = "Naplófájl helye",
+                Filter = "Szövegfájl (*.txt)|*.txt|Minden fájl (*.*)|*.*",
+                FileName = Path.GetFileName(_logPath),
+                OverwritePrompt = false
+            };
+            string dir = Path.GetDirectoryName(Path.GetFullPath(_logPath));
+            if (Directory.Exists(dir)) dlg.InitialDirectory = dir;
+            if (dlg.ShowDialog(this) != true) return;
+            _logPath = dlg.FileName;
+            CreateInterpreter(); // ugyanaz a FileLogger, csak az új útvonallal
+            UpdateVariables();
+            SetStatus("Napló: " + _logPath, false);
+        }
+
+        private void NumericBox_PreviewTextInput(object sender, System.Windows.Input.TextCompositionEventArgs e)
+            => e.Handled = !e.Text.All(char.IsAsciiDigit);
+
+        private void NumericBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
+        {
+            if (e.Key == System.Windows.Input.Key.Space) e.Handled = true;
+        }
+
+        private void NumericBox_Pasting(object sender, DataObjectPastingEventArgs e)
+        {
+            if (!e.DataObject.GetDataPresent(typeof(string)) || !((string)e.DataObject.GetData(typeof(string))).All(char.IsAsciiDigit))
+                e.CancelCommand();
+        }
+
+        /// <summary>Üres mező: az alapérték. Különben nem negatív egész kell.</summary>
+        private static bool TryReadCost(TextBox box, int emptyValue, out int value)
+        {
+            string text = box.Text;
+            if (text.Length == 0) { value = emptyValue; return true; }
+            return int.TryParse(text, NumberStyles.None, CultureInfo.InvariantCulture, out value) && value >= 0;
+        }
+
+        /// <summary>
+        /// A beállítások átadása a szimulátornak (a következő Reset() érvényesíti, a robot teli akkumulátorral indul).
+        /// Üres kapacitás = korlátlan energia, üres költség = 0, így a régi programok viselkedése nem változik.
+        /// </summary>
+        private bool ApplyEnergySettings()
+        {
+            bool ok = TryReadCost(CapacityBox, int.MaxValue, out int capacity)
+                    & TryReadCost(DrillCostBox, 0, out int drill)
+                    & TryReadCost(SupportCostBox, 0, out int support);
+            if (!ok)
+            {
+                MessageBox.Show("A beállítások csak nem negatív egész számok lehetnek.", "Beállítások");
+                return false;
+            }
+            Robot.Capacity = capacity;
+            Robot.DrillCost = drill;
+            Robot.SupportCost = support;
+            return true;
+        }
+
+        /// <summary>Az energiaszint a szimulátor tényleges állapotából.</summary>
+        private void UpdateEnergy()
+        {
+            EnergyText.Text = Robot.Unlimited ? "Energia: korlátlan" : $"Energia: {Robot.GetEnergy()} / {Robot.Capacity}";
+        }
 
         // ---------- gombok ----------
 
@@ -196,6 +294,7 @@ namespace GoyokVersenyFeladat
         /// <summary>A szimulátor kézi vezérlése megszakítja a futó programot, és nem naplóz.</summary>
         private void OnManualControl()
         {
+            Dispatcher.BeginInvoke(new Action(UpdateEnergy), DispatcherPriority.Background); // a kézi művelet után frissül az energia
             if (!_sessionActive) return;
             _interpreter.Abort();
             EndSession();
@@ -211,6 +310,7 @@ namespace GoyokVersenyFeladat
                 MessageBox.Show("Nincs betöltött térkép, így nem lehet futtatni.", "Futtatás");
                 return;
             }
+            if (!ApplyEnergySettings()) return;
 
             string[] lines = ProgramLinesFromView();
             List<ProgramLine> program = new Tokenizer().Tokenize(lines);
@@ -220,6 +320,7 @@ namespace GoyokVersenyFeladat
             Robot.Reset();                 // a térkép és a robot alaphelyzetbe kerül
             ShowRobotWindow();             // futtatáskor a szimulátornak látszania kell
             BlockCanvas.IsEnabled = false; // futás közben nem szerkeszthető a program
+            SettingsPanel.IsEnabled = false;
             _sessionActive = true;
 
             try
@@ -234,6 +335,7 @@ namespace GoyokVersenyFeladat
             }
 
             UpdateVariables();
+            UpdateEnergy();
             if (_interpreter.IsFinished)
             {
                 FinishSession(-1); // üres program
@@ -268,6 +370,7 @@ namespace GoyokVersenyFeladat
             }
 
             UpdateVariables();
+            UpdateEnergy();
             if (running)
             {
                 ShowCode(_sessionLines, _interpreter.CurrentLineNumber);
@@ -293,16 +396,30 @@ namespace GoyokVersenyFeladat
             }
             else
             {
-                ReportStatus($"Hiba: {code} ({lastLine}. sor)", true);
+                string text = ErrorText(code);
+                ReportStatus(text == null ? $"Hiba: {code} ({lastLine}. sor)" : $"Hiba: {code} – {text} ({lastLine}. sor)", true);
             }
             EndSession(keepStatus: true);
         }
+
+        private static string ErrorText(string code) => code switch
+        {
+            "E_NO_ENERGY" => "elfogyott az energia, a művelet félbeszakadt",
+            "E_COLLAPSE" => "bányabeomlás: a bánya használhatatlan, a robot megsemmisült",
+            "E_NOT_DRILLABLE" => "az előtte lévő kőzet átfúrhatatlan",
+            "E_NOTHING_TO_DRILL" => "az előtte lévő mezőn nincs mit fúrni",
+            "E_NOT_AT_STATION" => "töltés csak a kiinduló mezőn (töltőállomás) lehetséges",
+            "E_BAD_INDEX" => "a lista indexe a lista határain kívül esik",
+            _ => null
+        };
 
         private void EndSession(bool keepStatus = false)
         {
             _timer.Stop();
             _sessionActive = false;
             BlockCanvas.IsEnabled = true;
+            SettingsPanel.IsEnabled = true;
+            UpdateEnergy();
             CodeTextBlock.Text = string.Join("\n", _sessionLines); // kiemelés törlése
             UpdateButtons();
         }
