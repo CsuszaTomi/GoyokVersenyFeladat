@@ -9,7 +9,8 @@ namespace GoyokVersenyFeladat.Models
     public enum VariableType
     {
         Int,
-        Bool
+        Bool,
+        List
     };
     internal class Variable
     {

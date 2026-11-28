@@ -27,6 +27,7 @@ namespace GoyokVersenyFeladat.Minescript
         public static string Format(object value)
         {
             if (value is bool b) return b ? "true" : "false";
+            if (value is List<object> list) return "[" + string.Join(", ", list.Select(Format)) + "]";
             return value.ToString();
         }
 
@@ -44,7 +45,14 @@ namespace GoyokVersenyFeladat.Minescript
                 case TokenType.Boolean:
                     return token.Value == "true";
                 case TokenType.Identifier:
-                    return variableManager.GetVariable(token.Value).Value;
+                    {
+                        object value = variableManager.GetVariable(token.Value).Value;
+                        if (value is List<object>)
+                        {
+                            throw new MineScriptException("E_BAD_OPERAND"); //lista skalárként nem használható
+                        }
+                        return value;
+                    }
             }
             throw new MineScriptException("E_BAD_OPERAND");
         }
@@ -64,6 +72,24 @@ namespace GoyokVersenyFeladat.Minescript
             if (tokens.Count == 2 && tokens[0].Value == "isThere")
             {
                 return CallIsThere(tokens[1]);
+            }
+            if (tokens.Count == 2 && tokens[0].Value == "size")
+            {
+                return variableManager.GetList(tokens[1].Value).Count;
+            }
+            if (tokens.Count == 2 && tokens[0].Value == "isSafe" && tokens[1].Value == "ahead")
+            {
+                logger.Append("isSafe ahead");
+                bool safe = robotController.IsDrillSafe();
+                logger.Append(Format(safe));
+                return safe;
+            }
+            if (tokens.Count == 2 && tokens[0].Value == "energy" && tokens[1].Value == "level")
+            {
+                logger.Append("energy level");
+                int energy = robotController.GetEnergy();
+                logger.Append(Format(energy));
+                return energy;
             }
             if (tokens.Count == 2 && tokens[0].Value == "not")
             {
@@ -108,6 +134,16 @@ namespace GoyokVersenyFeladat.Minescript
                         bool a = (bool)ReadOperand(leftToken, typeof(bool));
                         bool b = (bool)ReadOperand(rightToken, typeof(bool));
                         return op == "and" ? (a && b) : (a || b);
+                    }
+                case "at": //lista elem olvasása: xs at i
+                    {
+                        List<object> list = variableManager.GetList(leftToken.Value);
+                        int index = (int)ReadOperand(rightToken, typeof(int));
+                        if (index < 0 || index >= list.Count)
+                        {
+                            throw new MineScriptException("E_INDEX_OUT_OF_RANGE");
+                        }
+                        return list[index];
                     }
                 case "=":
                 case "<>":

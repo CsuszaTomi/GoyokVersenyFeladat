@@ -78,6 +78,7 @@ namespace GoyokVersenyFeladat.Minescript
         {
             lines = programLines;
             variableManager.Clear();
+            robotController.Reset(); //energia, beomlás, támaszték-térkép visszaállítása
             whileStack.Clear();
             instructionCount = 0;
             currLineIndex = 0;
@@ -170,12 +171,38 @@ namespace GoyokVersenyFeladat.Minescript
         /// </summary>
         public void ExecuteSet(ProgramLine line)
         {
+            //set xs at i to v: lista elem felülírása
+            if (line.Tokens.Count == 6 && line.Tokens[2].Value == "at" && line.Tokens[4].Value == "to")
+            {
+                List<object> list = variableManager.GetList(line.Tokens[1].Value);
+                object idx = expressionEvaluator.EvaluateToken(line.Tokens[3]);
+                if (!(idx is int index))
+                {
+                    throw new MineScriptException("E_BAD_OPERAND");
+                }
+                object newValue = expressionEvaluator.EvaluateToken(line.Tokens[5]);
+                if (index < 0 || index >= list.Count)
+                {
+                    throw new MineScriptException("E_INDEX_OUT_OF_RANGE");
+                }
+                if (list[0].GetType() != newValue.GetType())
+                {
+                    throw new MineScriptException("E_TYPE_MISMATCH");
+                }
+                list[index] = newValue;
+                return;
+            }
             if (line.Tokens.Count < 4 || line.Tokens[2].Value != "to")
             {
                 throw new MineScriptException("E_SYNTAX_ERROR");
             }
             string varname = line.Tokens[1].Value;
             List<Token> expressionTokens = line.Tokens.GetRange(3, line.Tokens.Count - 3);
+            if (expressionTokens.Count == 2 && expressionTokens[0].Value == "new" && expressionTokens[1].Value == "list")
+            {
+                variableManager.CreateList(varname);
+                return;
+            }
             object value = expressionEvaluator.EvaluateExpression(expressionTokens);
             variableManager.SetVariable(varname, value);
         }
@@ -268,7 +295,7 @@ namespace GoyokVersenyFeladat.Minescript
                         {
                             whileStack.Pop();
                         }
-                        currLineIndex = Next(SkipBlock(lines, currLineIndex));  
+                        currLineIndex = Next(SkipBlock(lines, currLineIndex));
                     }
                     break;
                 case "step": //step forward n
@@ -293,6 +320,49 @@ namespace GoyokVersenyFeladat.Minescript
                 case "mine": //mine here
                     logger.Append("mine here");
                     robotController.MineHere(); //arany nélkül MineScriptException("E_NO_GOLD")
+                    currLineIndex = Next(currLineIndex + 1);
+                    break;
+                case "append": //append v to xs
+                    {
+                        if (tokens.Count != 4 || tokens[2].Value != "to")
+                        {
+                            throw new MineScriptException("E_SYNTAX_ERROR");
+                        }
+                        List<object> list = variableManager.GetList(tokens[3].Value);
+                        object value = expressionEvaluator.EvaluateToken(tokens[1]);
+                        if (list.Count > 0 && list[0].GetType() != value.GetType())
+                        {
+                            throw new MineScriptException("E_TYPE_MISMATCH");
+                        }
+                        list.Add(value);
+                        currLineIndex = Next(currLineIndex + 1);
+                        break;
+                    }
+                case "drill": //drill here
+                    if (tokens.Count != 2 || tokens[1].Value != "here")
+                    {
+                        throw new MineScriptException("E_SYNTAX_ERROR");
+                    }
+                    logger.Append("drill here");
+                    robotController.DrillHere(); //E_UNDRILLABLE, E_NO_ENERGY, E_COLLAPSE
+                    currLineIndex = Next(currLineIndex + 1);
+                    break;
+                case "support": //support here
+                    if (tokens.Count != 2 || tokens[1].Value != "here")
+                    {
+                        throw new MineScriptException("E_SYNTAX_ERROR");
+                    }
+                    logger.Append("support here");
+                    robotController.PlaceSupport(); //E_NO_ENERGY
+                    currLineIndex = Next(currLineIndex + 1);
+                    break;
+                case "recharge": //recharge here
+                    if (tokens.Count != 2 || tokens[1].Value != "here")
+                    {
+                        throw new MineScriptException("E_SYNTAX_ERROR");
+                    }
+                    logger.Append("recharge here");
+                    robotController.Recharge(); //E_NOT_CHARGER
                     currLineIndex = Next(currLineIndex + 1);
                     break;
                 case "print":
