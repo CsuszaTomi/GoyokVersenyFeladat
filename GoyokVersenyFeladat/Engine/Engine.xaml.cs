@@ -154,7 +154,7 @@ namespace GoyokVersenyFeladat.Engine
         {
             int fr = row + DRow[dir], fc = col + DCol[dir];
             int k = At(fr, fc);
-            if (k == Wall) throw new MineScriptException("E_UNDRILLABLE");
+            if (k == Wall) throw new MineScriptException("E_NOT_DRILLABLE");
             if (k != Soft) throw new MineScriptException("E_NOTHING_TO_DRILL");
             Spend(DrillCost);
             cells[fr, fc] = Empty;
@@ -180,7 +180,7 @@ namespace GoyokVersenyFeladat.Engine
         /// <summary>Töltés: csak a kiinduló mezőn (töltőállomás), teljesen feltölti az akkumulátort. Egyébként E_NOT_CHARGER.</summary>
         public void Recharge()
         {
-            if (row != startRow || col != startCol) throw new MineScriptException("E_NOT_CHARGER");
+            if (row != startRow || col != startCol) throw new MineScriptException("E_NOT_AT_STATION");
             energy = Capacity;
             Redraw();
         }

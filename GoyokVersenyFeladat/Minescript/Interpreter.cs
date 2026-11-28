@@ -183,7 +183,7 @@ namespace GoyokVersenyFeladat.Minescript
                 object newValue = expressionEvaluator.EvaluateToken(line.Tokens[5]);
                 if (index < 0 || index >= list.Count)
                 {
-                    throw new MineScriptException("E_INDEX_OUT_OF_RANGE");
+                    throw new MineScriptException("E_BAD_INDEX");
                 }
                 if (list[0].GetType() != newValue.GetType())
                 {

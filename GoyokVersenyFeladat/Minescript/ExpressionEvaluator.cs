@@ -141,7 +141,7 @@ namespace GoyokVersenyFeladat.Minescript
                         int index = (int)ReadOperand(rightToken, typeof(int));
                         if (index < 0 || index >= list.Count)
                         {
-                            throw new MineScriptException("E_INDEX_OUT_OF_RANGE");
+                            throw new MineScriptException("E_BAD_INDEX");
                         }
                         return list[index];
                     }
